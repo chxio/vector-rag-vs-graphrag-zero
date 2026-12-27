@@ -1,0 +1,42 @@
+name: Check Zero access
+# Small check of which Repo Mind Light image and model this Copilot plan can use.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r requirements.txt
+      - name: Try each image and model on 20 issues
+        run: |
+          sed -i 's/keep_count: .*/keep_count: 20/' config/repo-mind-light.yml
+          pinned=$(grep -oE 'ghcr.io/\S+' docker-compose.yml)
+          for image in "$pinned" ghcr.io/githubnext/repo-mind-light:latest; do
+            docker pull -q "$image" || continue
+            sed -i "s|image: ghcr.io/.*|image: $image|" docker-compose.yml
+            for model in auto claude-sonnet-4.6 gpt-5.4; do
+              echo "=== $image | $model"
+              sed -i "s/^chat_model: .*/chat_model: $model/" config/repo-mind-light.yml
+              rm -rf .index-store 2>/dev/null || sudo rm -rf .index-store
+              mkdir -p .index-store && chmod a+rwX .index-store
+              if docker compose run --rm index 2>&1 | tail -n 15 && test "${PIPESTATUS[0]}" = 0; then
+                docker compose up -d zero 2>/dev/null
+                if timeout 300 python -m ragpoc ping-zero; then echo "RESULT works"; else
+                  echo "RESULT query failed"; docker compose logs --tail 25 zero; fi
+                docker compose down 2>/dev/null
+              else
+                echo "RESULT index failed"
+              fi
+            done
+          done
