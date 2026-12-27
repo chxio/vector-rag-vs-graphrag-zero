@@ -51,6 +51,10 @@ jobs:
         run: |
           python -m ragpoc score
           cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Print the data
+        run: |
+          sed "s/^/QQ /" questions/questions.jsonl
+          sed "s/^/RR /" results/retrieved.jsonl
       - name: Zero logs
         if: failure()
         run: docker compose logs --tail 100 zero

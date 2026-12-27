@@ -41,6 +41,10 @@ No model takes part in the scoring.
 
 The first plan compared written answers. Repo Mind Light accepts only two chat models, and GitHub has retired both, so it can no longer write answers. It still returns the chunks it retrieved. The measure therefore moved from answers to retrieval, before any comparison had been run.
 
+## Second round
+
+In round 1, 15 of the 17 multi-issue questions needed issue #657, the thread to which maintainers send every local-model problem. Zero's lead came from finding that one issue. Round 2 leaves out issues linked from more than three places and uses each issue at most once. The decision rule is unchanged.
+
 ## Out of scope
 
 Answer quality, speed, pull requests, discussions, code search, private data, and employer data of any kind.

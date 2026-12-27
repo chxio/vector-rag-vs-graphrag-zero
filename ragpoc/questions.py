@@ -6,9 +6,14 @@ embeddings, so the question set does not favour either system.
 import json
 import random
 import re
+from collections import Counter
 
 from .corpus import references
 from .models import ModelError
+
+# An issue linked from more places than this is a hub, such as a maintainer's
+# catch-all thread. In round 1 one hub decided 15 of 17 multi-issue questions.
+MAX_LINKS = 3
 
 DRAFT = """Write one evaluation question about the GitHub issues below.
 {kind}
@@ -40,13 +45,22 @@ def parse_json(text):
 def groups(issues, per_kind, seed=7):
     """Lookup and multi-issue groups in turn, so an early stop leaves a balanced set."""
     by_number = {i["number"]: i for i in issues}
-    linked = [[i["number"], *references(i, set(by_number))[:3]] for i in issues]
+    links = {i["number"]: references(i, set(by_number)) for i in issues}
+    popularity = Counter(n for targets in links.values() for n in targets)
+    hubs = {n for n, count in popularity.items() if count > MAX_LINKS}
+    linked = [[n, *[t for t in targets if t not in hubs][:3]] for n, targets in links.items() if n not in hubs]
     pools = {
         "lookup": [[i["number"]] for i in issues if len(i["body"].split()) > 60 and i["comments"]],
-        "multi": list({tuple(sorted(g)): g for g in linked if len(g) >= 2}.values()),
+        "multi": [g for g in linked if len(g) >= 2],
     }
     rng = random.Random(seed)
-    picks = {kind: rng.sample(pool, min(per_kind, len(pool))) for kind, pool in pools.items()}
+    picks, used = {"lookup": [], "multi": []}, set()
+    for kind in ("multi", "lookup"):
+        for group in rng.sample(pools[kind], len(pools[kind])):
+            if len(picks[kind]) < per_kind and not used & set(group):
+                picks[kind].append(group)
+                used |= set(group)
+    print(f"  {len(hubs)} hub issues left out: {sorted(hubs)}")
     for i in range(per_kind):
         for kind in KINDS:
             if i < len(picks[kind]):

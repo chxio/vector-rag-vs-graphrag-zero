@@ -23,6 +23,7 @@ ISSUES = [
     {"number": 2, "title": "Retry setting is ignored", "body": "max_retries has no effect during indexing. " * 12,
      "comments": ["Fixed by reading max_retries from the config"], "comments_cut": 0},
     {"number": 3, "title": "Add request queue", "body": "A queue would smooth bursts of requests. " * 12, "comments": ["ok"], "comments_cut": 0},
+    {"number": 4, "title": "Export the graph", "body": "I want to export the finished graph to a file. " * 12, "comments": ["Use the parquet output"], "comments_cut": 0},
 ]
 FAKE_ZERO = """
 import json, sys
@@ -101,6 +102,16 @@ def test_draft_rejects_weak_questions_and_keeps_work_when_the_model_stops():
     rows = questions.draft([i | {"number": i["number"]} for i in ISSUES], chat, 3)
     assert len(rows) == 2
     assert not [r for r in rows if r["kind"] == "multi" and r["approved"]]
+
+
+def test_groups_leave_out_hubs_and_never_reuse_an_issue():
+    issues = [{"number": n, "title": "t", "body": "word " * 80 + (f"#100 #{n + 1}" if n % 2 else ""), "comments": ["c"]}
+              for n in range(1, 13)] + [{"number": 100, "title": "hub", "body": "word " * 80, "comments": ["c"]}]
+    picked = list(questions.groups(issues, 4))
+    multi = [[i["number"] for i in members] for kind, members in picked if kind == "multi"]
+    flat = [i["number"] for _, members in picked for i in members]
+    assert len(multi) == 4 and all(len(g) == 2 for g in multi)
+    assert len(flat) == len(set(flat)) and 100 not in [n for g in multi for n in g]
 
 
 def test_zero_reply_is_rejected_when_chunks_are_hidden_or_retrieval_failed():
