@@ -45,6 +45,10 @@ The first plan compared written answers. Repo Mind Light accepts only two chat m
 
 In round 1, 15 of the 17 multi-issue questions needed issue #657, the thread to which maintainers send every local-model problem. Zero's lead came from finding that one issue. Round 2 leaves out issues linked from more than three places and uses each issue at most once. The decision rule is unchanged.
 
+## Third round
+
+Round 2 had only 11 multi-issue questions, too few for a clear answer. Round 3 aims for 50 of each kind and uses no issue from rounds 1 and 2. The systems, settings and decision rule are unchanged.
+
 ## Out of scope
 
 Answer quality, speed, pull requests, discussions, code search, private data, and employer data of any kind.

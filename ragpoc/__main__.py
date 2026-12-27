@@ -40,7 +40,8 @@ def draft(args):
     if Path(QUESTIONS).exists():
         print(f"Using the saved {QUESTIONS}. Delete it to draft new questions.")
         return
-    rows = questions.draft(read_jsonl(ISSUES), models.chat, args.per_kind)
+    past = {n for path in Path("results").glob("round-*/questions.jsonl") for q in read_jsonl(path) for n in q["issues"]}
+    rows = questions.draft(read_jsonl(ISSUES), models.chat, args.per_kind, past, args.seed)
     write_jsonl(QUESTIONS, rows)
     print(f"Kept {sum(r['approved'] for r in rows)} of {len(rows)} questions.")
 
@@ -82,6 +83,7 @@ def main():
         sub.set_defaults(function=function)
         if function is draft:
             sub.add_argument("--per-kind", type=int, default=20)
+            sub.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
     args.function(args)
 

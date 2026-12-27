@@ -42,29 +42,25 @@ def parse_json(text):
     return json.loads(match.group())
 
 
-def groups(issues, per_kind, seed=7):
-    """Lookup and multi-issue groups in turn, so an early stop leaves a balanced set."""
-    by_number = {i["number"]: i for i in issues}
-    links = {i["number"]: references(i, set(by_number)) for i in issues}
+def pools(issues, past, seed):
+    """Shuffled groups of issues for each kind, without hubs or issues used in past rounds."""
+    known = {i["number"] for i in issues}
+    links = {i["number"]: references(i, known) for i in issues}
     popularity = Counter(n for targets in links.values() for n in targets)
-    hubs = {n for n, count in popularity.items() if count > MAX_LINKS}
-    linked = [[n, *[t for t in targets if t not in hubs][:3]] for n, targets in links.items() if n not in hubs]
-    pools = {
-        "lookup": [[i["number"]] for i in issues if len(i["body"].split()) > 60 and i["comments"]],
-        "multi": [g for g in linked if len(g) >= 2],
+    out = past | {n for n, count in popularity.items() if count > MAX_LINKS}
+    linked = [[n, *[t for t in targets if t not in out][:3]] for n, targets in links.items() if n not in out]
+    multi = [g for g in linked if len(g) >= 2]
+    out |= {n for g in multi for n in g}  # lookups must not use up the scarcer linked issues
+    result = {
+        "multi": multi,
+        "lookup": [[i["number"]] for i in issues
+                   if i["number"] not in out and len(i["body"].split()) > 60 and i["comments"]],
     }
     rng = random.Random(seed)
-    picks, used = {"lookup": [], "multi": []}, set()
-    for kind in ("multi", "lookup"):
-        for group in rng.sample(pools[kind], len(pools[kind])):
-            if len(picks[kind]) < per_kind and not used & set(group):
-                picks[kind].append(group)
-                used |= set(group)
-    print(f"  {len(hubs)} hub issues left out: {sorted(hubs)}")
-    for i in range(per_kind):
-        for kind in KINDS:
-            if i < len(picks[kind]):
-                yield kind, [by_number[n] for n in picks[kind][i]]
+    for kind, pool in result.items():
+        rng.shuffle(pool)
+        print(f"  {len(pool)} {kind} groups to draw from")
+    return result
 
 
 def as_context(members):
@@ -72,19 +68,36 @@ def as_context(members):
                        for i in members)
 
 
-def draft(issues, chat, per_kind):
-    rows, failures = [], 0
-    for n, (kind, members) in enumerate(groups(issues, per_kind), 1):
-        context = as_context(members)
+def draft(issues, chat, per_kind, past=frozenset(), seed=7):
+    """Draft until per_kind questions of each kind are kept. No issue serves two kept questions.
+
+    The kinds take turns, so an early stop leaves a balanced set.
+    """
+    by_number = {i["number"]: i for i in issues}
+    waiting = pools(issues, set(past), seed)
+    kept, used, rows, failures = Counter(), set(), [], 0
+    while True:
+        open_kinds = [k for k in waiting if kept[k] < per_kind and waiting[k]]
+        if not open_kinds:
+            return rows
+        kind = min(open_kinds, key=lambda k: kept[k])
+        group = waiting[kind].pop()
+        if used & set(group):
+            continue
+        context = as_context([by_number[n] for n in group])
         try:
             question = parse_json(chat(DRAFT.format(kind=KINDS[kind], context=context)))["question"]
             verdict = parse_json(chat(CHECK.format(question=question, context=context)))
-            needed = sorted({int(i) for i in verdict["needed"]} & {i["number"] for i in members})
+            needed = sorted({int(i) for i in verdict["needed"]} & set(group))
             approved = verdict["answerable"] is True and len(needed) >= (2 if kind == "multi" else 1)
-            rows.append({"id": f"{kind}-{n:02d}", "kind": kind, "question": question, "issues": needed,
+            rows.append({"id": f"{kind}-{len(rows) + 1:03d}", "kind": kind, "question": question, "issues": needed,
                          "approved": approved, "checked_by": "model"})
             failures = 0
-            print(f"  {rows[-1]['id']}: {'kept' if approved else 'rejected'}", flush=True)
+            if approved:
+                kept[kind] += 1
+                used |= set(group)
+            print(f"  {rows[-1]['id']}: {'kept' if approved else 'rejected'} "
+                  f"({kept['lookup']} lookup, {kept['multi']} multi)", flush=True)
         except (ValueError, KeyError, TypeError) as error:
             print(f"  skipped a {kind} draft: {error}", flush=True)
         except ModelError as error:
@@ -92,5 +105,4 @@ def draft(issues, chat, per_kind):
             print(f"  model error: {error}", flush=True)
             if failures == 3:
                 print("  Stopping early after three model errors in a row.")
-                break
-    return rows
+                return rows

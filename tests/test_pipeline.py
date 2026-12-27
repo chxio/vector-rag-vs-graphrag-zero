@@ -90,28 +90,37 @@ def test_full_run(tmp_path, monkeypatch, capsys, zero_url):
     assert "Decision" in capsys.readouterr().out
 
 
-def test_draft_rejects_weak_questions_and_keeps_work_when_the_model_stops():
-    replies = iter(['{"question": "q"}', '{"answerable": true, "needed": [1, 99]}',
-                    '{"question": "q"}', '{"answerable": true, "needed": [1]}'])
+def test_draft_keeps_finished_work_when_the_model_stops():
+    replies = iter(['{"question": "q"}', '{"answerable": true, "needed": [1]}',
+                    '{"question": "q"}', '{"answerable": true, "needed": [4, 99]}'])
 
     def chat(prompt):
         try:
             return next(replies)
         except StopIteration:
             raise models.ModelError("allowance used up")
-    rows = questions.draft([i | {"number": i["number"]} for i in ISSUES], chat, 3)
-    assert len(rows) == 2
-    assert not [r for r in rows if r["kind"] == "multi" and r["approved"]]
+    rows = questions.draft(ISSUES, chat, 9)
+    assert len(rows) == 2 and all(set(r["issues"]) <= {1, 2, 3, 4} for r in rows)
 
 
-def test_groups_leave_out_hubs_and_never_reuse_an_issue():
+def test_draft_replaces_rejects_and_never_reuses_issues():
     issues = [{"number": n, "title": "t", "body": "word " * 80 + (f"#100 #{n + 1}" if n % 2 else ""), "comments": ["c"]}
-              for n in range(1, 13)] + [{"number": 100, "title": "hub", "body": "word " * 80, "comments": ["c"]}]
-    picked = list(questions.groups(issues, 4))
-    multi = [[i["number"] for i in members] for kind, members in picked if kind == "multi"]
-    flat = [i["number"] for _, members in picked for i in members]
-    assert len(multi) == 4 and all(len(g) == 2 for g in multi)
-    assert len(flat) == len(set(flat)) and 100 not in [n for g in multi for n in g]
+              for n in range(1, 31)] + [
+              {"number": n, "title": "t", "body": "word " * 80, "comments": ["c"]} for n in range(40, 50)] + [{"number": 100, "title": "hub", "body": "word " * 80, "comments": ["c"]}]
+    calls = []
+
+    def chat(prompt):
+        if "Which of the GitHub issues" in prompt:
+            calls.append(1)
+            if len(calls) % 3 == 0:
+                return '{"answerable": false, "needed": []}'
+        return fake_chat(prompt)
+    rows = questions.draft(issues, chat, 4, past={1, 2, 3})
+    kept = [r for r in rows if r["approved"]]
+    used = [n for r in kept for n in r["issues"]]
+    assert sorted(r["kind"] for r in kept) == ["lookup"] * 4 + ["multi"] * 4
+    assert len(rows) > len(kept) and len(used) == len(set(used))
+    assert not {1, 2, 3, 100} & set(used)
 
 
 def test_zero_reply_is_rejected_when_chunks_are_hidden_or_retrieval_failed():

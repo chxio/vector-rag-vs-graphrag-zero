@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       per_kind:
-        description: Questions to draft of each kind, if none are saved in questions/
+        description: Questions to keep of each kind, if none are saved in questions/
         default: "20"
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
       - name: Build the vector index
         run: python -m ragpoc index
       - name: Draft and check questions
-        run: python -m ragpoc draft --per-kind "$PER_KIND"
+        run: python -m ragpoc draft --per-kind "$PER_KIND" --seed "$GITHUB_RUN_NUMBER"
       - name: Retrieve with all systems
         run: python -m ragpoc retrieve
       - name: Score
