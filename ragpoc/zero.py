@@ -51,3 +51,22 @@ async def ask_all(base, questions, on_answer):
             if result.is_error:
                 raise SystemExit(f"Repo Mind Light failed on {q['id']}: {text}")
             on_answer(q, text, seconds)
+
+
+def outline(text):
+    """Shape of a reply: keys, list lengths and one sample item, without long text."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return text[:1500]
+    lines = []
+    for key, value in data.items():
+        if isinstance(value, list):
+            lines.append(f"{key}: list of {len(value)}")
+            if value and isinstance(value[0], dict):
+                lines.append("  sample: " + json.dumps({k: str(v)[:80] for k, v in value[0].items()}))
+            if key == "top_chunks":
+                lines.append("  references: " + ", ".join(str(c.get("reference")) for c in value))
+        else:
+            lines.append(f"{key}: {str(value)[:200]}")
+    return "\n".join(lines)

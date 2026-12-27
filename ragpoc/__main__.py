@@ -60,7 +60,7 @@ def ping(args):
 def ping_zero(args):
     zero.wait_ready(settings.ZERO_URL)
     question = [{"id": "ping", "question": "Why does indexing fail with rate limit errors?"}]
-    asyncio.run(zero.ask_all(settings.ZERO_URL, question, lambda q, text, s: print(f"{s:.1f} s\n{text[:1500]}")))
+    asyncio.run(zero.ask_all(settings.ZERO_URL, question, lambda q, text, s: print(f"{s:.1f} s\n{zero.outline(text)}")))
 
 
 def run(args):

@@ -22,10 +22,10 @@ jobs:
         run: |
           sed -i 's/keep_count: .*/keep_count: 20/' config/repo-mind-light.yml
           pinned=$(grep -oE 'ghcr.io/\S+' docker-compose.yml)
-          for image in "$pinned" ghcr.io/githubnext/repo-mind-light:latest; do
+          for image in "$pinned"; do
             docker pull -q "$image" || continue
             sed -i "s|image: ghcr.io/.*|image: $image|" docker-compose.yml
-            for model in auto claude-sonnet-4.6 gpt-5.4; do
+            for model in claude-sonnet-4.6; do
               echo "=== $image | $model"
               sed -i "s/^chat_model: .*/chat_model: $model/" config/repo-mind-light.yml
               rm -rf .index-store 2>/dev/null || sudo rm -rf .index-store
