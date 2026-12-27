@@ -3,7 +3,26 @@
 Does Microsoft's GraphRAG Zero find scattered evidence better than a well-built vector RAG? This proof of concept tests both on the public issues of `microsoft/graphrag`.
 
 <!-- results -->
-**Status:** no results yet.
+## Result: inconclusive, so keep vector RAG
+
+Share of the needed issues found in 10 chunks, round 2, December 2026:
+
+| System | Lookup (19 questions) | Multi-issue (11 questions) |
+|---|---|---|
+| Vector only | 95% | 59% |
+| **Vector + BM25** | 95% | **82%** |
+| Vector + BM25, small chunks | 95% | 65% |
+| GraphRAG Zero | 100% | 74% |
+
+On multi-issue questions, Zero was 8 points behind vector + BM25, with a 95% interval from 23 behind to 9 ahead. That is too wide to name a winner. By the rule set in advance, the simpler system stays.
+
+**What stood out**
+
+- Adding keyword search to plain vector search raised multi-issue recall from 59% to 82%, with no graph.
+- Zero covered more distinct issues in its 10 chunks than any other system in both rounds. That did not turn into better recall here.
+- **Round 1 was misleading.** It showed Zero 12 points ahead on multi-issue questions, but 15 of its 17 questions needed the same issue. Leaving that issue out, Zero was 7 points behind. Round 2 fixed the question set.
+
+Full reports: [round 1](results/round-1/report.md), [round 2](results/round-2/report.md).
 <!-- /results -->
 
 [PROBLEM_STATEMENT.md](PROBLEM_STATEMENT.md) has the question and the decision rule.
