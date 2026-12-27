@@ -15,9 +15,9 @@ wiki: null
 
 query:
   preload_query_sources_on_startup: true
-  graph_rag_zero:               # documented example values, not tuned
+  graph_rag_zero:               # documented example values, except max_chunks
     top_k_initial: 1000
-    max_chunks: 200
+    max_chunks: 50              # same evidence budget as the baseline
     relative_dropoff_threshold: 0.1
     knn_neighbors: 5
     max_cluster_size: 10

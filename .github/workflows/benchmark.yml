@@ -6,8 +6,8 @@ on:
         description: Questions to draft of each kind (5 is a trial, 20 is a fuller run)
         default: "5"
       model:
-        description: Copilot model that answers for both systems
-        default: claude-sonnet-4.6
+        description: Copilot model for both systems (Copilot Free only allows auto)
+        default: auto
 
 permissions:
   contents: read
@@ -54,6 +54,8 @@ jobs:
           mkdir -p .index-store && chmod a+rwX .index-store
           docker compose run --rm index
           docker compose up -d zero
+      - name: Check that Zero can answer
+        run: python -m ragpoc ping-zero
       - name: Build the vector index
         run: python -m ragpoc index
       - name: Draft and check questions

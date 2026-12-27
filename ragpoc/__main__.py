@@ -57,6 +57,12 @@ def ping(args):
     print("Model replied:", LLM().chat("Reply with the single word: ready")[:100])
 
 
+def ping_zero(args):
+    zero.wait_ready(settings.ZERO_URL)
+    question = [{"id": "ping", "question": "Why does indexing fail with rate limit errors?"}]
+    asyncio.run(zero.ask_all(settings.ZERO_URL, question, lambda q, text, s: print(f"{s:.1f} s\n{text[:1500]}")))
+
+
 def run(args):
     todo, rows = approved(), []
 
@@ -94,7 +100,7 @@ def main():
     settings.load_env()
     parser = argparse.ArgumentParser(prog="ragpoc")
     commands = parser.add_subparsers(required=True)
-    for name, function in (("ping", ping), ("fetch", fetch), ("index", index), ("draft", draft),
+    for name, function in (("ping", ping), ("ping-zero", ping_zero), ("fetch", fetch), ("index", index), ("draft", draft),
                            ("check", check), ("run", run), ("score", score)):
         sub = commands.add_parser(name)
         sub.set_defaults(function=function)
