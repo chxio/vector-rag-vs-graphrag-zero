@@ -83,7 +83,7 @@ def test_full_run(tmp_path, monkeypatch, capsys, zero_url):
         cli.main()
     asked = [q for q in read_jsonl("questions/questions.jsonl") if q["approved"]]
     rows = read_jsonl("results/scores.jsonl")
-    assert {q["kind"] for q in asked} == {"lookup", "multi"} and len(rows) == 3 * len(asked)
+    assert {q["kind"] for q in asked} == {"lookup", "multi"} and len(rows) == 4 * len(asked)
     multi = next(r for r in rows if r["kind"] == "multi" and r["system"] == "zero")
     assert multi["recall"] == pytest.approx(2 / 3) and not multi["complete"] and multi["distinct_issues"] == 2
     assert "Decision" in capsys.readouterr().out

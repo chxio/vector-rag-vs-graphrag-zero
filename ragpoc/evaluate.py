@@ -2,7 +2,8 @@
 import random
 from statistics import mean
 
-NAMES = {"dense": "Vector only", "vector": "Vector + BM25", "zero": "GraphRAG Zero"}
+NAMES = {"dense": "Vector only", "vector": "Vector + BM25", "small": "Vector + BM25, small chunks",
+         "zero": "GraphRAG Zero"}
 
 
 def score(question, system, retrieved):
@@ -45,6 +46,7 @@ def report(rows, checked_by_model):
             if part:
                 lines.append(f"| {kind} | {name} | {len(part)} | {mean(r['recall'] for r in part):.0%} | "
                              f"{mean(r['complete'] for r in part):.0%} | {mean(r['distinct_issues'] for r in part):.1f} |")
+    control = [paired_interval(rows, kind, b="small") for kind in ("lookup", "multi")]
     lines += ["", "## GraphRAG Zero minus vector + BM25, recall", ""]
     intervals = {kind: paired_interval(rows, kind) for kind in ("lookup", "multi")}
     for kind, interval in intervals.items():
@@ -52,6 +54,10 @@ def report(rows, checked_by_model):
                      f"{interval[0] * 100:+.0f} points (95% interval {interval[1] * 100:+.0f} to {interval[2] * 100:+.0f})"))
     lines += ["", f"**Decision:** {decision(intervals['multi'], intervals['lookup'])}", "",
               "The systems use different embedding models, so a gap may not come from the graph."]
+    if None not in control:
+        lines += ["", "Against the small-chunk baseline, a check added after the first run, Zero's difference is "
+                  + " and ".join(f"{c[0] * 100:+.0f} points ({c[1] * 100:+.0f} to {c[2] * 100:+.0f}) on {kind}"
+                                 for kind, c in zip(("lookup", "multi"), control)) + "."]
     if checked_by_model:
         lines += ["", "Questions were written and checked by a model, not by a person."]
     return "\n".join(lines) + "\n"

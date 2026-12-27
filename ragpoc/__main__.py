@@ -8,7 +8,9 @@ from . import corpus, evaluate, models, questions, settings, zero
 from .baseline import Baseline
 from .files import read_jsonl, write_jsonl
 
-ISSUES, CHUNKS, VECTORS = "data/issues.jsonl", "data/chunks.jsonl", "data/vectors.npy"
+ISSUES = "data/issues.jsonl"
+SIZES = {"large": (220, 40), "small": (40, 8)}  # words per chunk, words of overlap
+BASELINES = {"dense": ("large", False), "vector": ("large", True), "small": ("small", True)}
 QUESTIONS, RETRIEVED = "questions/questions.jsonl", "results/retrieved.jsonl"
 
 
@@ -26,11 +28,12 @@ def fetch(args):
 
 
 def index(args):
-    chunks = corpus.chunk(read_jsonl(ISSUES))
-    vectors = models.Embedder().passages([c["text"] for c in chunks])
-    write_jsonl(CHUNKS, chunks)
-    np.save(VECTORS, vectors)
-    print(f"Embedded {len(chunks)} chunks.")
+    embedder = models.Embedder()
+    for size, (words, overlap) in SIZES.items():
+        chunks = corpus.chunk(read_jsonl(ISSUES), words, overlap)
+        write_jsonl(f"data/chunks-{size}.jsonl", chunks)
+        np.save(f"data/vectors-{size}.npy", embedder.passages([c["text"] for c in chunks]))
+        print(f"Embedded {len(chunks)} {size} chunks.", flush=True)
 
 
 def draft(args):
@@ -51,9 +54,10 @@ def retrieve(args):
     def save(system):
         return lambda q, issues: rows.append({"id": q["id"], "system": system, "issues": issues})
 
-    chunks, vectors, embedder = read_jsonl(CHUNKS), np.load(VECTORS), models.Embedder()
-    for system, hybrid in (("dense", False), ("vector", True)):
-        baseline = Baseline(chunks, vectors, embedder.query, settings.BUDGET, hybrid)
+    embedder = models.Embedder()
+    for system, (size, hybrid) in BASELINES.items():
+        baseline = Baseline(read_jsonl(f"data/chunks-{size}.jsonl"), np.load(f"data/vectors-{size}.npy"),
+                            embedder.query, settings.BUDGET, hybrid)
         for q in todo:
             save(system)(q, baseline.retrieve(q["question"]))
     zero.wait_ready(settings.ZERO_URL)
