@@ -5,12 +5,6 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-PROMPT = """Answer the question using only the GitHub issues below.
-Cite every issue you rely on as #number. If the issues do not answer it, say so.
-
-{context}
-
-Question: {question}"""
 
 
 def tokenize(text):
@@ -39,24 +33,20 @@ class BM25:
 
 
 class Baseline:
-    def __init__(self, chunks, vectors, llm, k=50, hybrid=True):
-        self.chunks, self.vectors, self.llm, self.k = chunks, vectors, llm, k
+    def __init__(self, chunks, vectors, embed_query, k, hybrid=True):
+        self.chunks, self.vectors, self.embed_query, self.k = chunks, vectors, embed_query, k
         self.bm25 = BM25([c["text"] for c in chunks]) if hybrid else None
 
     def retrieve(self, question):
-        dense = self.vectors @ self.llm.embed([question])[0]
-        order = np.argsort(-dense, kind="stable")
-        if self.bm25 is None:
-            return [self.chunks[i] for i in order[:self.k]]
-        fused = np.zeros(len(self.chunks))
-        depth = self.k * 4
-        fused[order[:depth]] += 1 / (60 + np.arange(1, len(order[:depth]) + 1))
-        lexical = self.bm25.scores(question)
-        ranked = [i for i in np.argsort(-lexical, kind="stable")[:depth] if lexical[i] > 0]
-        for rank, i in enumerate(ranked, 1):
-            fused[i] += 1 / (60 + rank)
-        return [self.chunks[i] for i in np.argsort(-fused, kind="stable")[:self.k]]
-
-    def ask(self, question):
-        context = "\n\n---\n\n".join(c["text"] for c in self.retrieve(question))
-        return self.llm.chat(PROMPT.format(context=context, question=question))
+        """Issue number of each retrieved chunk, best first."""
+        order = np.argsort(-(self.vectors @ self.embed_query(question)), kind="stable")
+        if self.bm25 is not None:
+            depth = 200
+            fused = np.zeros(len(self.chunks))
+            fused[order[:depth]] += 1 / (60 + np.arange(1, len(order[:depth]) + 1))
+            lexical = self.bm25.scores(question)
+            ranked = [i for i in np.argsort(-lexical, kind="stable")[:depth] if lexical[i] > 0]
+            for rank, i in enumerate(ranked, 1):
+                fused[i] += 1 / (60 + rank)
+            order = np.argsort(-fused, kind="stable")
+        return [self.chunks[i]["issue"] for i in order[:self.k]]

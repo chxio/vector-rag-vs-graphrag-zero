@@ -1,8 +1,9 @@
-# Keep this in step with ragpoc/corpus.py so both systems see the same issues.
-slug: microsoft/graphrag
+slug: microsoft/graphrag        # must match ragpoc/settings.py
 store_path: /var/lib/repo-mind-light/index
+# The container accepts only this or gpt-5.4, and GitHub has retired both. Its
+# answer step therefore fails and it returns the retrieved chunks instead.
 chat_model: claude-sonnet-4.6
-refresh_if_older_than: 1d     # run `index` once, on the same day as `fetch`
+refresh_if_older_than: 1d
 
 conversations:
   keep_count: 5000              # higher than the issue count, so nothing is cut
@@ -17,7 +18,7 @@ query:
   preload_query_sources_on_startup: true
   graph_rag_zero:               # documented example values, except max_chunks
     top_k_initial: 1000
-    max_chunks: 50              # same evidence budget as the baseline
+    max_chunks: 10              # the reply lists 10 chunks at most, so this shows all of them
     relative_dropoff_threshold: 0.1
     knn_neighbors: 5
     max_cluster_size: 10

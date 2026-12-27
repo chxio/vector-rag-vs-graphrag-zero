@@ -1,4 +1,4 @@
-"""Draft questions, then check them by model or by hand.
+"""Draft questions with one model call and check each with a second.
 
 Multi-issue groups come from links people wrote between issues, not from
 embeddings, so the question set does not favour either system.
@@ -8,30 +8,26 @@ import random
 import re
 
 from .corpus import references
+from .models import ModelError
 
-PROMPT = """Write one evaluation question about the GitHub issues below.
+DRAFT = """Write one evaluation question about the GitHub issues below.
 {kind}
-Do not mention issue numbers in the question.
-Return only JSON: {{"question": "...", "claims": ["short fact a complete answer must state", ...]}}
-Give 2 to 5 claims, each fully supported by the issues.
+Write it as a user would ask it, before knowing these issues exist. Do not mention issue numbers or copy a title.
+Return only JSON: {{"question": "..."}}
 
-{context}"""
-CHECK = """Check an evaluation question against its source issues. Be strict.
-Return only JSON: {{"answerable": true or false, "supported": [true or false for each claim, in order]}}
-"answerable" means the issues below fully answer the question.{multi}
-"supported" means the issues state the claim directly.
-
-Question: {question}
-
-Claims:
-{claims}
-
-Issues:
 {context}"""
 KINDS = {
     "lookup": "It must be a specific factual question that this one issue answers.",
     "multi": "It must need facts from at least two of the issues to answer fully.",
 }
+CHECK = """Which of the GitHub issues below hold facts needed to fully answer the question? Be strict.
+Return only JSON: {{"answerable": true or false, "needed": [issue numbers]}}
+"answerable" means the issues together fully answer it.
+
+Question: {question}
+
+Issues:
+{context}"""
 
 
 def parse_json(text):
@@ -42,53 +38,45 @@ def parse_json(text):
 
 
 def groups(issues, per_kind, seed=7):
+    """Lookup and multi-issue groups in turn, so an early stop leaves a balanced set."""
     by_number = {i["number"]: i for i in issues}
-    linked = [[i["number"], *references(i, set(by_number))[:4]] for i in issues]
-    multi = [g for g in linked if len(g) >= 3]
-    single = [[i["number"]] for i in issues if len(i["body"].split()) > 60 and i["comments"]]
+    linked = [[i["number"], *references(i, set(by_number))[:3]] for i in issues]
+    pools = {
+        "lookup": [[i["number"]] for i in issues if len(i["body"].split()) > 60 and i["comments"]],
+        "multi": list({tuple(sorted(g)): g for g in linked if len(g) >= 2}.values()),
+    }
     rng = random.Random(seed)
-    for kind, pool in (("lookup", single), ("multi", multi)):
-        for numbers in rng.sample(pool, min(per_kind, len(pool))):
-            yield kind, [by_number[n] for n in numbers]
+    picks = {kind: rng.sample(pool, min(per_kind, len(pool))) for kind, pool in pools.items()}
+    for i in range(per_kind):
+        for kind in KINDS:
+            if i < len(picks[kind]):
+                yield kind, [by_number[n] for n in picks[kind][i]]
 
 
 def as_context(members):
-    return "\n\n".join(
-        f"#{i['number']} {i['title']}\n{i['body'][:3000]}\n" + "\n".join(i["comments"])[:3000] for i in members)
+    return "\n\n".join(f"#{i['number']} {i['title']}\n{i['body'][:1800]}\n" + "\n".join(i["comments"])[:1500]
+                       for i in members)
 
 
-def check(rows, issues, llm):
-    """Drop unsupported claims and approve what is left. Used when no person reviews."""
-    by_number = {i["number"]: i for i in issues}
-    for row in rows:
-        members = [by_number[n] for n in row["issues"]]
-        multi = " It must also need more than one of them." if row["kind"] == "multi" else ""
-        claims = "\n".join(f"{i}. {c}" for i, c in enumerate(row["claims"], 1))
-        row["checked_by"] = "model"
-        try:
-            data = parse_json(llm.chat(CHECK.format(
-                multi=multi, question=row["question"], claims=claims, context=as_context(members))))
-            supported = data["supported"]
-            if len(supported) != len(row["claims"]):
-                raise ValueError("wrong number of verdicts")
-            row["claims"] = [c for c, ok in zip(row["claims"], supported) if ok is True]
-            row["approved"] = data["answerable"] is True and len(row["claims"]) >= 2
-        except (ValueError, KeyError, TypeError) as error:
-            row["approved"] = False
-            print(f"  {row['id']} rejected: {error}")
-    return rows
-
-
-def draft(issues, llm, per_kind):
-    rows = []
-    for kind, members in groups(issues, per_kind):
+def draft(issues, chat, per_kind):
+    rows, failures = [], 0
+    for n, (kind, members) in enumerate(groups(issues, per_kind), 1):
         context = as_context(members)
         try:
-            data = parse_json(llm.chat(PROMPT.format(kind=KINDS[kind], context=context)))
-            row = {"id": f"{kind}-{len(rows) + 1:02d}", "kind": kind, "question": data["question"],
-                   "claims": data["claims"], "issues": [i["number"] for i in members], "approved": False}
-        except (ValueError, KeyError) as error:
-            print(f"  skipped one {kind} draft: {error}")
-            continue
-        rows.append(row)
+            question = parse_json(chat(DRAFT.format(kind=KINDS[kind], context=context)))["question"]
+            verdict = parse_json(chat(CHECK.format(question=question, context=context)))
+            needed = sorted({int(i) for i in verdict["needed"]} & {i["number"] for i in members})
+            approved = verdict["answerable"] is True and len(needed) >= (2 if kind == "multi" else 1)
+            rows.append({"id": f"{kind}-{n:02d}", "kind": kind, "question": question, "issues": needed,
+                         "approved": approved, "checked_by": "model"})
+            failures = 0
+            print(f"  {rows[-1]['id']}: {'kept' if approved else 'rejected'}", flush=True)
+        except (ValueError, KeyError, TypeError) as error:
+            print(f"  skipped a {kind} draft: {error}", flush=True)
+        except ModelError as error:
+            failures += 1
+            print(f"  model error: {error}", flush=True)
+            if failures == 3:
+                print("  Stopping early after three model errors in a row.")
+                break
     return rows

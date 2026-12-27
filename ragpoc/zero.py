@@ -1,11 +1,13 @@
-"""Ask GraphRAG Zero through Repo Mind Light's MCP server."""
+"""Retrieve with GraphRAG Zero through Repo Mind Light's MCP server."""
 import json
+import re
 import time
 import urllib.request
 
 from mcp import Client
 
-SUFFIX = "\n\nCite every issue you rely on as #number."
+# Both steps need a chat model, and GitHub has retired the two the container accepts.
+EXPECTED_FAILURES = {"query_rewrite", "answer_generation"}
 
 
 def wait_ready(base, timeout=600):
@@ -37,36 +39,27 @@ def question_argument(schema):
     raise SystemExit(f"Cannot tell which argument holds the question: {list(properties)}")
 
 
-async def ask_all(base, questions, on_answer):
+def issues_in(text):
+    """Issue number of each retrieved chunk, best first."""
+    data = json.loads(text)
+    problems = [d for d in data.get("diagnostics", []) if d.get("source") not in EXPECTED_FAILURES]
+    if problems:
+        raise SystemExit(f"Repo Mind Light reported a retrieval problem: {problems}")
+    chunks = data["top_chunks"]
+    if len(chunks) != data["chunk_count"]:
+        raise SystemExit(f"Only {len(chunks)} of {data['chunk_count']} chunks are visible.")
+    return [int(re.search(r"#issue:(\d+)$", c["reference"]).group(1)) for c in chunks]
+
+
+async def retrieve_all(base, questions, on_result):
     async with Client(base + "/mcp", read_timeout_seconds=600) as client:
         tool = next((t for t in (await client.list_tools()).tools if t.name == "query"), None)
         if tool is None:
             raise SystemExit("The server has no `query` tool.")
         name = question_argument(tool.input_schema)
         for q in questions:
-            started = time.perf_counter()
-            result = await client.call_tool("query", {name: q["question"] + SUFFIX})
-            seconds = time.perf_counter() - started
+            result = await client.call_tool("query", {name: q["question"]})
             text = "\n".join(c.text for c in result.content if c.type == "text")
             if result.is_error:
-                raise SystemExit(f"Repo Mind Light failed on {q['id']}: {text}")
-            on_answer(q, text, seconds)
-
-
-def outline(text):
-    """Shape of a reply: keys, list lengths and one sample item, without long text."""
-    try:
-        data = json.loads(text)
-    except ValueError:
-        return text[:1500]
-    lines = []
-    for key, value in data.items():
-        if isinstance(value, list):
-            lines.append(f"{key}: list of {len(value)}")
-            if value and isinstance(value[0], dict):
-                lines.append("  sample: " + json.dumps({k: str(v)[:80] for k, v in value[0].items()}))
-            if key == "top_chunks":
-                lines.append("  references: " + ", ".join(str(c.get("reference")) for c in value))
-        else:
-            lines.append(f"{key}: {str(value)[:200]}")
-    return "\n".join(lines)
+                raise SystemExit(f"Repo Mind Light failed on {q['id']}: {text[:1000]}")
+            on_result(q, issues_in(text))

@@ -3,11 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       per_kind:
-        description: Questions to draft of each kind (5 is a trial, 20 is a fuller run)
-        default: "5"
-      model:
-        description: Copilot model for both systems (Copilot Free only allows auto)
-        default: auto
+        description: Questions to draft of each kind, if none are saved in questions/
+        default: "20"
 
 permissions:
   contents: read
@@ -19,10 +16,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
       COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-      LLM_BACKEND: copilot
-      EMBED_MODEL: BAAI/bge-small-en-v1.5
-      CHAT_MODEL: ${{ inputs.model }}
-      JUDGE_MODEL: ${{ inputs.model }}
+      CHAT_MODEL: auto
       PER_KIND: ${{ inputs.per_kind }}
     steps:
       - uses: actions/checkout@v6
@@ -34,7 +28,7 @@ jobs:
           node-version: "22"
       - name: Install
         run: |
-          pip install -q -r requirements-cloud.txt
+          pip install -q -r requirements.txt
           npm install -g --silent @github/copilot@1.0.129
       - name: Test the pipeline
         run: python -m pytest -q
@@ -44,28 +38,15 @@ jobs:
         run: python -m ragpoc fetch
       - name: Build the Zero index
         run: |
-          python - <<'PY'
-          import os, re
-          path = "config/repo-mind-light.yml"
-          text = open(path).read()
-          text = re.sub(r"(?m)^chat_model: .*$", lambda _: "chat_model: " + os.environ["CHAT_MODEL"], text)
-          open(path, "w").write(text)
-          PY
           mkdir -p .index-store && chmod a+rwX .index-store
           docker compose run --rm index
           docker compose up -d zero
-      - name: Check that Zero can answer
-        run: python -m ragpoc ping-zero
       - name: Build the vector index
         run: python -m ragpoc index
       - name: Draft and check questions
-        run: |
-          python -m ragpoc draft --force --per-kind "$PER_KIND"
-          python -m ragpoc check
-      - name: Ask both systems
-        run: |
-          python -m ragpoc run vector
-          python -m ragpoc run zero
+        run: python -m ragpoc draft --per-kind "$PER_KIND"
+      - name: Retrieve with all systems
+        run: python -m ragpoc retrieve
       - name: Score
         run: |
           python -m ragpoc score

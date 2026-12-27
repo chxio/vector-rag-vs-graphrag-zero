@@ -11,7 +11,7 @@ Vector RAG finds text that resembles the question. That suits lookups, but it ca
 
 ## Question
 
-On one public repository's issues, does GraphRAG Zero give more complete answers to multi-issue questions than a well-built vector RAG, without getting worse at lookups?
+On one public repository's issues, does GraphRAG Zero find more of the issues a multi-issue question needs than a well-built vector RAG, without getting worse at lookups?
 
 ## Users
 
@@ -21,20 +21,26 @@ On one public repository's issues, does GraphRAG Zero give more complete answers
 | Support engineer | Explain a recurring failure and its known fixes |
 | Coding agent | Get project history before changing code |
 
-## Decision rule, fixed before the run
+## Decision rule, fixed before the first results
 
 | Result | Decision |
 |---|---|
-| Multi-issue coverage gain has a 95% interval above zero, and lookup coverage falls by no more than 5 points | Recommend Zero for this use |
-| Vector RAG is ahead on multi-issue questions | Keep vector RAG |
+| Multi-issue recall gain has a 95% interval above zero, and lookup recall falls by no more than 5 points | Recommend Zero for this use |
+| Multi-issue recall is lower, with a 95% interval below zero | Keep vector RAG |
 | Anything else | Inconclusive. Keep vector RAG, because it is simpler |
 
 ## Measures
 
-- **Claim coverage:** share of approved claims the answer states, marked by a blind LLM judge
-- **Issue recall and precision:** cited issue numbers against the approved ones, with no LLM involved
-- **Time per question:** retrieval plus answer
+- **Recall:** share of the needed issues that appear in the 10 retrieved chunks
+- **All needed issues found:** share of questions with nothing missing
+- **Distinct issues:** how many different issues the 10 chunks cover
+
+No model takes part in the scoring.
+
+## Change of plan
+
+The first plan compared written answers. Repo Mind Light accepts only two chat models, and GitHub has retired both, so it can no longer write answers. It still returns the chunks it retrieved. The measure therefore moved from answers to retrieval, before any comparison had been run.
 
 ## Out of scope
 
-Pull requests, discussions, code search, private data, and employer data of any kind.
+Answer quality, speed, pull requests, discussions, code search, private data, and employer data of any kind.
