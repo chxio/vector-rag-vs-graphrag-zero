@@ -3,26 +3,34 @@
 Does Microsoft's GraphRAG Zero find scattered evidence better than a well-built vector RAG? This proof of concept tests both on the public issues of `microsoft/graphrag`.
 
 <!-- results -->
-## Result: inconclusive, so keep vector RAG
+## Result: no evidence that GraphRAG Zero is better here, so keep vector RAG
 
-Share of the needed issues found in 10 chunks, round 2, December 2026:
+Share of the needed issues found in 10 chunks, round 3, December 2026:
 
-| System | Lookup (19 questions) | Multi-issue (11 questions) |
+| System | Lookup (50 questions) | Multi-issue (34 questions) |
 |---|---|---|
-| Vector only | 95% | 59% |
-| **Vector + BM25** | 95% | **82%** |
-| Vector + BM25, small chunks | 95% | 65% |
-| GraphRAG Zero | 100% | 74% |
+| Vector only | 86% | 73% |
+| **Vector + BM25** | **96%** | **77%** |
+| Vector + BM25, small chunks | 84% | 67% |
+| GraphRAG Zero | 84% | 70% |
 
-On multi-issue questions, Zero was 8 points behind vector + BM25, with a 95% interval from 23 behind to 9 ahead. That is too wide to name a winner. By the rule set in advance, the simpler system stays.
+Zero compared with vector + BM25:
+
+| Round | Lookup | Multi-issue |
+|---|---|---|
+| 2 (19 lookup, 11 multi-issue) | +5 points (0 to +16) | -8 points (-23 to +9) |
+| 3 (50 lookup, 34 multi-issue) | -12 points (-24 to -2) | -7 points (-16 to +1) |
+
+Brackets show 95% intervals. By the rule set in advance, round 3 is formally inconclusive on multi-issue questions, because the interval still just includes zero. The simpler system stays either way.
 
 **What stood out**
 
-- Adding keyword search to plain vector search raised multi-issue recall from 59% to 82%, with no graph.
-- Zero covered more distinct issues in its 10 chunks than any other system in both rounds. That did not turn into better recall here.
-- **Round 1 was misleading.** It showed Zero 12 points ahead on multi-issue questions, but 15 of its 17 questions needed the same issue. Leaving that issue out, Zero was 7 points behind. Round 2 fixed the question set.
+- Vector + BM25 had the best multi-issue recall in rounds 2 and 3.
+- Zero covered more distinct issues in its 10 chunks in every round. That did not turn into better recall.
+- **Round 1 was misleading.** It showed Zero 12 points ahead on multi-issue questions, but 15 of its 17 questions needed the same issue. Leaving that issue out, Zero was 7 points behind. Later rounds use a corrected question set.
+- Round 3 aimed for 50 multi-issue questions and stopped at 34, because the repository ran out of unused linked issues.
 
-Full reports: [round 1](results/round-1/report.md), [round 2](results/round-2/report.md).
+Full reports: [round 1](results/round-1/report.md), [round 2](results/round-2/report.md), [round 3](results/round-3/report.md).
 <!-- /results -->
 
 [PROBLEM_STATEMENT.md](PROBLEM_STATEMENT.md) has the question and the decision rule.
