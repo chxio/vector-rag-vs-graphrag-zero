@@ -3,62 +3,44 @@ on:
   workflow_dispatch:
     inputs:
       per_kind:
-        description: Questions to draft of each kind, if none are saved in questions/
         default: "20"
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  benchmark:
+  review:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
     env:
       GITHUB_TOKEN: ${{ github.token }}
-      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-      CHAT_MODEL: auto
-      PER_KIND: ${{ inputs.per_kind }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-      - name: Install
-        run: |
-          pip install -q -r requirements.txt
-          npm install -g --silent @github/copilot@1.0.129
-      - name: Test the pipeline
-        run: python -m pytest -q
-      - name: Check the Copilot token
-        run: python -m ragpoc ping
-      - name: Fetch issues
-        run: python -m ragpoc fetch
-      - name: Build the Zero index
-        run: |
-          mkdir -p .index-store && chmod a+rwX .index-store
-          docker compose run --rm index
-          docker compose up -d zero
-      - name: Build the vector index
-        run: python -m ragpoc index
-      - name: Draft and check questions
-        run: python -m ragpoc draft --per-kind "$PER_KIND"
-      - name: Retrieve with all systems
-        run: python -m ragpoc retrieve
-      - name: Score
-        run: |
+        with: {python-version: "3.13"}
+      - run: pip install -q -r requirements.txt
+      - uses: actions/download-artifact@v7
+        with: {name: results, run-id: "52123149189", github-token: "${{ github.token }}"}
+      - run: python -m ragpoc fetch && python -m ragpoc index
+      - run: |
+          python - <<'PY'
+          import json, numpy as np
+          from ragpoc import __main__ as m, models, settings
+          from ragpoc.baseline import Baseline
+          from ragpoc.files import read_jsonl, write_jsonl
+          qs = [q for q in read_jsonl(m.QUESTIONS) if q["approved"]]
+          old = [r for r in read_jsonl(m.RETRIEVED) if r["system"] == "zero"]
+          rows, e = [], models.Embedder()
+          for s, (size, hybrid) in m.BASELINES.items():
+              b = Baseline(read_jsonl(f"data/chunks-{size}.jsonl"), np.load(f"data/vectors-{size}.npy"), e.query, settings.BUDGET, hybrid)
+              rows += [{"id": q["id"], "system": s, "issues": b.retrieve(q["question"])} for q in qs]
+          write_jsonl(m.RETRIEVED, rows + old)
+          PY
           python -m ragpoc score
-          cat results/report.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Zero logs
-        if: failure()
-        run: docker compose logs --tail 100 zero
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: results
-          path: |
-            results/
-            questions/
-          if-no-files-found: ignore
+          python - <<'PY'
+          import json
+          from ragpoc.files import read_jsonl
+          for q in read_jsonl("questions/questions.jsonl"): print("QQ " + json.dumps(q))
+          for r in read_jsonl("results/retrieved.jsonl"): print("RR " + json.dumps(r))
+          by = {i["number"]: i for i in read_jsonl("data/issues.jsonl")}
+          for n in sorted({n for q in read_jsonl("questions/questions.jsonl") for n in q["issues"]}):
+              i = by[n]; print("II " + json.dumps({"n": n, "t": i["title"], "b": i["body"][:700], "c": " | ".join(i["comments"])[:500]}))
+          PY
