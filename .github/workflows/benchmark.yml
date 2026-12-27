@@ -1,0 +1,81 @@
+name: Benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      per_kind:
+        description: Questions to draft of each kind (5 is a trial, 20 is a fuller run)
+        default: "5"
+      model:
+        description: Copilot model that answers for both systems
+        default: claude-sonnet-4.6
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+      LLM_BACKEND: copilot
+      EMBED_MODEL: BAAI/bge-small-en-v1.5
+      CHAT_MODEL: ${{ inputs.model }}
+      JUDGE_MODEL: ${{ inputs.model }}
+      PER_KIND: ${{ inputs.per_kind }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Install
+        run: |
+          pip install -q -r requirements-cloud.txt
+          npm install -g --silent @github/copilot@1.0.129
+      - name: Test the pipeline
+        run: python -m pytest -q
+      - name: Check the Copilot token
+        run: python -m ragpoc ping
+      - name: Fetch issues
+        run: python -m ragpoc fetch
+      - name: Build the Zero index
+        run: |
+          python - <<'PY'
+          import os, re
+          path = "config/repo-mind-light.yml"
+          text = open(path).read()
+          text = re.sub(r"(?m)^chat_model: .*$", lambda _: "chat_model: " + os.environ["CHAT_MODEL"], text)
+          open(path, "w").write(text)
+          PY
+          mkdir -p .index-store && chmod a+rwX .index-store
+          docker compose run --rm index
+          docker compose up -d zero
+      - name: Build the vector index
+        run: python -m ragpoc index
+      - name: Draft and check questions
+        run: |
+          python -m ragpoc draft --force --per-kind "$PER_KIND"
+          python -m ragpoc check
+      - name: Ask both systems
+        run: |
+          python -m ragpoc run vector
+          python -m ragpoc run zero
+      - name: Score
+        run: |
+          python -m ragpoc score
+          cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Zero logs
+        if: failure()
+        run: docker compose logs --tail 100 zero
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results
+          path: |
+            results/
+            questions/
+          if-no-files-found: ignore

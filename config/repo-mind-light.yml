@@ -1,0 +1,26 @@
+# Keep this in step with ragpoc/corpus.py so both systems see the same issues.
+slug: microsoft/graphrag
+store_path: /var/lib/repo-mind-light/index
+chat_model: claude-sonnet-4.6
+refresh_if_older_than: 1d     # run `index` once, on the same day as `fetch`
+
+conversations:
+  keep_count: 5000              # higher than the issue count, so nothing is cut
+  issue_state: all
+  pr_state: none
+  discussion_state: none
+  ignore_bot_authored: true
+
+wiki: null
+
+query:
+  preload_query_sources_on_startup: true
+  graph_rag_zero:               # documented example values, not tuned
+    top_k_initial: 1000
+    max_chunks: 200
+    relative_dropoff_threshold: 0.1
+    knn_neighbors: 5
+    max_cluster_size: 10
+  code_search:
+    enabled: false              # the baseline has no code search, so Zero gets none
+  soma: null

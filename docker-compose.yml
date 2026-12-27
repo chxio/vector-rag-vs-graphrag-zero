@@ -1,0 +1,18 @@
+# Image digest is the default pinned by githubnext/repo-mind-light-aw v1.1.5.
+x-rml: &rml
+  image: ghcr.io/githubnext/repo-mind-light@sha256:a30f27d60ed871e05da29c41d1707abd4cbb42e28f932a640ee79a4ed1b6c73e
+  environment:
+    GITHUB_TOKEN: ${GITHUB_TOKEN}
+    COPILOT_GITHUB_TOKEN: ${COPILOT_GITHUB_TOKEN}
+    REPO_MIND_LIGHT_CONFIG: /tmp/repo-mind-light.config.yml
+  volumes:
+    - ./.index-store:/var/lib/repo-mind-light/index
+    - ./config/repo-mind-light.yml:/tmp/repo-mind-light.config.yml:ro
+services:
+  index:
+    <<: *rml
+    profiles: [index]
+    command: [index]
+  zero:
+    <<: *rml
+    ports: ["127.0.0.1:8000:8000"]
