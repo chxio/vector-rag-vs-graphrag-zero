@@ -103,6 +103,7 @@ def test_full_run(tmp_path, monkeypatch, capsys, model_url, zero_url):
     monkeypatch.chdir(tmp_path)
     for key, value in {"LLM_BASE_URL": model_url, "EMBED_MODEL": "e", "CHAT_MODEL": "c", "JUDGE_MODEL": "j"}.items():
         monkeypatch.setenv(key, value)
+    monkeypatch.delenv("LLM_BACKEND", raising=False)
     monkeypatch.setattr(cli.settings, "ZERO_URL", zero_url)
 
     def command(*args):
